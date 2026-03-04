@@ -18,18 +18,23 @@ require "bundler/setup"
 require "rufus-scheduler"
 require "set"
 require_relative "../lib/adw"
+load File.expand_path("recover_orphans", __dir__)
 
 module Adw
   module Pipelines
     class TriggerCron
-      attr_reader :repo_path, :processed_issues, :issue_last_comment
+      attr_reader :repo_path, :processed_issues, :issue_last_comment, :recovery_pids
       attr_accessor :shutdown_requested
+
+      ORPHAN_CHECK_INTERVAL = 60 # seconds
 
       def initialize(repo_path)
         @repo_path = repo_path
         @processed_issues = Set.new
         @issue_last_comment = {}
         @shutdown_requested = false
+        @last_orphan_check = Time.at(0)
+        @recovery_pids = Set.new
       end
 
       def should_process_issue?(issue_number)
@@ -123,6 +128,56 @@ module Adw
         false
       end
 
+      def check_orphaned_issues(issues)
+        return if shutdown_requested
+
+        orphan_candidates = issues.select do |issue|
+          adw_labels = issue.labels.select { |l| l.name.start_with?("adw/") }
+          intermediate = adw_labels.reject { |l| l.name == "adw/done" || l.name == "adw/error" }
+          intermediate.any?
+        end
+
+        return if orphan_candidates.empty?
+
+        orphan_candidates.each do |issue|
+          break if shutdown_requested
+
+          issue_number = issue.number
+          next if recovery_pids.include?(issue_number)
+
+          # Check if tracker is stale (>5 min without update)
+          tracker_path = File.join(Adw.project_root, ".issues", issue_number.to_s, "tracker.yaml")
+          next unless File.exist?(tracker_path)
+
+          mtime = File.mtime(tracker_path)
+          age = Time.now - mtime
+          next if age < Adw::Pipelines::RecoverOrphans::ORPHAN_TIMEOUT_SECONDS
+
+          puts "INFO: Issue ##{issue_number} appears orphaned (tracker stale for #{age.round(0)}s)"
+          trigger_recovery(issue_number)
+        end
+      end
+
+      def trigger_recovery(issue_number)
+        script_path = File.join(__dir__, "recover_orphans")
+
+        puts "INFO: Triggering recovery for orphaned issue ##{issue_number}"
+
+        pid = Process.spawn(
+          RbConfig.ruby, script_path, issue_number.to_s,
+          out: $stdout,
+          err: $stderr
+        )
+        Process.detach(pid)
+        recovery_pids.add(issue_number)
+
+        puts "INFO: Successfully triggered recovery for issue ##{issue_number} (PID: #{pid})"
+        true
+      rescue => e
+        warn "ERROR: Exception while triggering recovery for issue ##{issue_number}: #{e}"
+        false
+      end
+
       def check_and_process_issues
         return if shutdown_requested
 
@@ -208,6 +263,13 @@ module Adw
 
           if new_qualifying_issues.empty? && patch_comments.empty?
             puts "INFO: No new qualifying issues found"
+          end
+
+          # Periodically check for orphaned issues
+          if Time.now - @last_orphan_check >= ORPHAN_CHECK_INTERVAL
+            puts "INFO: Running orphan check..."
+            check_orphaned_issues(issues)
+            @last_orphan_check = Time.now
           end
 
           cycle_time = Time.now - start_time

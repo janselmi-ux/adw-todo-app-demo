@@ -4,6 +4,7 @@
 #
 #  id         :bigint           not null, primary key
 #  completed  :boolean          default(FALSE), not null
+#  deadline   :date
 #  position   :integer          default(0), not null
 #  title      :string           not null
 #  created_at :datetime         not null
@@ -17,6 +18,7 @@ one:
   title: "Buy groceries"
   completed: false
   position: 0
+  deadline: "2026-12-31"
 
 two:
   title: "Finish homework"

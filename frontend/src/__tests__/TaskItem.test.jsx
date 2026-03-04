@@ -60,3 +60,26 @@ test('renders drag handle', () => {
   const handle = document.querySelector('.drag-handle')
   expect(handle).toBeInTheDocument()
 })
+
+test('shows deadline when task has deadline', () => {
+  const taskWithDeadline = { ...mockTask, deadline: '2026-12-31' }
+  render(<TaskItem task={taskWithDeadline} onToggle={() => {}} onDelete={() => {}} />)
+  expect(screen.getByText('2026-12-31')).toBeInTheDocument()
+})
+
+test('does not show deadline when task has no deadline', () => {
+  render(<TaskItem task={mockTask} onToggle={() => {}} onDelete={() => {}} />)
+  expect(document.querySelector('.task-deadline')).not.toBeInTheDocument()
+})
+
+test('applies overdue class when deadline is past and task is not completed', () => {
+  const overdueTask = { ...mockTask, deadline: '2020-01-01', completed: false }
+  render(<TaskItem task={overdueTask} onToggle={() => {}} onDelete={() => {}} />)
+  expect(document.querySelector('.task-deadline.overdue')).toBeInTheDocument()
+})
+
+test('does not apply overdue class when task is completed with past deadline', () => {
+  const completedOverdueTask = { ...mockTask, deadline: '2020-01-01', completed: true }
+  render(<TaskItem task={completedOverdueTask} onToggle={() => {}} onDelete={() => {}} />)
+  expect(document.querySelector('.task-deadline.overdue')).not.toBeInTheDocument()
+})

@@ -4,6 +4,7 @@
 #
 #  id         :bigint           not null, primary key
 #  completed  :boolean          default(FALSE), not null
+#  deadline   :date
 #  position   :integer          default(0), not null
 #  title      :string           not null
 #  created_at :datetime         not null
@@ -59,5 +60,22 @@ class TaskTest < ActiveSupport::TestCase
     tasks = Task.all
     positions = tasks.map(&:position)
     assert_equal positions.sort, positions
+  end
+
+  test "valid task with deadline" do
+    task = Task.new(title: "Task with deadline", deadline: Date.today + 7)
+    assert task.valid?
+  end
+
+  test "valid task without deadline" do
+    task = Task.new(title: "Task without deadline")
+    assert task.valid?
+    assert_nil task.deadline
+  end
+
+  test "deadline is serialized as date" do
+    task = Task.create!(title: "Task with date", deadline: Date.parse("2026-12-31"))
+    task.reload
+    assert_equal Date.parse("2026-12-31"), task.deadline
   end
 end

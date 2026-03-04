@@ -149,4 +149,40 @@ class Api::TasksControllerTest < ActionDispatch::IntegrationTest
     positions = json_response.map { |t| t["position"] }
     assert_equal positions.sort, positions
   end
+
+  # Test para POST /api/tasks con deadline
+  test "should create task with deadline" do
+    assert_difference("Task.count", 1) do
+      post api_tasks_url, params: { task: { title: "Task with deadline", deadline: "2026-12-31" } }, as: :json
+    end
+
+    assert_response :created
+    json_response = JSON.parse(response.body)
+    assert_equal "Task with deadline", json_response["title"]
+    assert_equal "2026-12-31", json_response["deadline"]
+  end
+
+  # Test para PATCH /api/tasks/:id añadiendo deadline
+  test "should update task adding deadline" do
+    task = tasks(:three)
+    patch api_task_url(task), params: { task: { deadline: "2026-06-15" } }, as: :json
+
+    assert_response :success
+    json_response = JSON.parse(response.body)
+    assert_equal "2026-06-15", json_response["deadline"]
+
+    task.reload
+    assert_equal Date.parse("2026-06-15"), task.deadline
+  end
+
+  # Test para verificar que index incluye el campo deadline
+  test "index includes deadline field" do
+    get api_tasks_url, as: :json
+    assert_response :success
+
+    json_response = JSON.parse(response.body)
+    json_response.each do |task|
+      assert task.key?("deadline")
+    end
+  end
 end
