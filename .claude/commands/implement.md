@@ -14,6 +14,7 @@ PLAN: $ARGUMENTS - Ruta al fichero del plan en DIRECTORIO_PLANES (ej: plans/mi-p
 - Lee PLAN, THINK HARD sobre PLAN e implementalo.
 - Sigue el orden de las tareas de PLAN de arriba a abajo. No te saltes pasos.
 - No te desvies de PLAN. Si encuentras algo que no esta cubierto, anotalo en el reporte pero no lo implementes.
+- NO ejecutes tests. La validación se hace en un paso posterior del pipeline. Solo implementa el código.
 
 ## Plan
 $ARGUMENTS
