@@ -1,0 +1,206 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+#
+# ADW Orphan Recovery - Detects and recovers orphaned issues
+#
+# Usage: recover_orphans [issue-number]
+#
+# When called without arguments, scans all open issues for orphans.
+# When called with an issue number, recovers that specific issue.
+#
+# An issue is considered orphaned when:
+# - It has an intermediate adw/* label (not done/error)
+# - Its tracker.yaml hasn't been modified in over 5 minutes
+# - It has a valid tracker with a recoverable status
+#
+
+require "bundler/setup"
+require_relative "../lib/adw"
+
+module Adw
+  module Pipelines
+    class RecoverOrphans
+      ORPHAN_TIMEOUT_SECONDS = 5 * 60 # 5 minutes
+      EARLY_STATUSES = %w[classifying planning].freeze
+      INTERMEDIATE_LABELS = Adw::Tracker::LABEL_COLORS.keys - %w[adw/done adw/error]
+
+      attr_reader :repo_path, :logger
+
+      def initialize(repo_path)
+        @repo_path = repo_path
+        @logger = Logger.new($stdout)
+        @logger.level = Logger::INFO
+      end
+
+      def run(specific_issue: nil)
+        if specific_issue
+          recover_issue(specific_issue.to_s)
+        else
+          scan_and_recover
+        end
+      end
+
+      private
+
+      def scan_and_recover
+        logger.info("Scanning for orphaned issues...")
+        issues = Adw::GitHub.fetch_open_issues(repo_path)
+
+        orphan_candidates = issues.select do |issue|
+          adw_labels = issue.labels.select { |l| l.name.start_with?("adw/") }
+          intermediate = adw_labels.reject { |l| l.name == "adw/done" || l.name == "adw/error" }
+          intermediate.any?
+        end
+
+        if orphan_candidates.empty?
+          logger.info("No orphan candidates found")
+          return
+        end
+
+        logger.info("Found #{orphan_candidates.length} candidate(s) with intermediate labels")
+
+        orphan_candidates.each do |issue|
+          recover_issue(issue.number.to_s)
+        end
+      end
+
+      def recover_issue(issue_number)
+        logger.info("Evaluating issue ##{issue_number}...")
+
+        # Load tracker
+        tracker = Adw::Tracker.load(issue_number)
+        unless tracker
+          logger.warn("Issue ##{issue_number}: No tracker found - marking as error")
+          mark_error_via_label(issue_number, "No tracker found (inconsistent state)")
+          return
+        end
+
+        status = tracker[:status]
+
+        # Check if tracker was recently modified (process may still be active)
+        if tracker_recently_modified?(issue_number)
+          logger.info("Issue ##{issue_number}: Tracker recently modified - skipping (process may be active)")
+          return
+        end
+
+        # Early statuses cannot be recovered
+        if EARLY_STATUSES.include?(status)
+          logger.warn("Issue ##{issue_number}: Status '#{status}' is too early to recover - marking as error")
+          mark_error(tracker, issue_number, "Cannot recover from early status '#{status}'")
+          return
+        end
+
+        # Check if status is recoverable
+        unless Adw::Workflows::RecoverPipeline::RECOVERABLE_STATUSES.include?(status)
+          logger.warn("Issue ##{issue_number}: Status '#{status}' is not recoverable - marking as error")
+          mark_error(tracker, issue_number, "Status '#{status}' is not recoverable")
+          return
+        end
+
+        # For "implementing" status, check if branch has changes
+        if status == "implementing"
+          branch_name = tracker[:branch_name]
+          unless branch_name
+            logger.warn("Issue ##{issue_number}: No branch name in tracker - marking as error")
+            mark_error(tracker, issue_number, "No branch name in tracker")
+            return
+          end
+
+          unless branch_has_changes?(branch_name)
+            logger.warn("Issue ##{issue_number}: No changes on branch '#{branch_name}' - marking as error")
+            mark_error(tracker, issue_number, "No changes on branch (implementation incomplete)")
+            return
+          end
+
+          logger.info("Issue ##{issue_number}: Branch has changes, will resume from testing")
+        end
+
+        # Launch recovery
+        launch_recovery(issue_number, status)
+      end
+
+      def tracker_recently_modified?(issue_number)
+        tracker_path = File.join(Adw.project_root, ".issues", issue_number.to_s, "tracker.yaml")
+        return false unless File.exist?(tracker_path)
+
+        mtime = File.mtime(tracker_path)
+        age = Time.now - mtime
+        age < ORPHAN_TIMEOUT_SECONDS
+      end
+
+      def branch_has_changes?(branch_name)
+        stdout, _, status = Open3.capture3("git", "log", "main..#{branch_name}", "--oneline")
+        status.success? && !stdout.strip.empty?
+      end
+
+      def mark_error(tracker, issue_number, reason)
+        error_logger = Adw::Utils.setup_logger(issue_number, Adw::Utils.make_adw_id, "recovery")
+        error_logger.error("Marking issue ##{issue_number} as error: #{reason}")
+        tracker[:adw_id] ||= Adw::Utils.make_adw_id
+        Adw::Tracker.update(tracker, issue_number, "error", error_logger)
+      rescue => e
+        logger.error("Failed to mark issue ##{issue_number} as error: #{e}")
+      end
+
+      def mark_error_via_label(issue_number, reason)
+        error_logger = Adw::Utils.setup_logger(issue_number, Adw::Utils.make_adw_id, "recovery")
+        error_logger.error("Issue ##{issue_number}: #{reason}")
+
+        # Create a minimal tracker to update the label
+        repo_path_val = Adw::GitHub.extract_repo_path(Adw::GitHub.repo_url)
+        tracker = {
+          adw_id: Adw::Utils.make_adw_id,
+          status: nil
+        }
+
+        # Just transition the label to error
+        Adw::GitHub.transition_label(issue_number, "adw/error", nil)
+      rescue => e
+        logger.error("Failed to mark issue ##{issue_number} as error via label: #{e}")
+      end
+
+      def launch_recovery(issue_number, resume_from)
+        adw_id = Adw::Utils.make_adw_id
+        recovery_logger = Adw::Utils.setup_logger(issue_number, adw_id, "recovery")
+        recovery_logger.info("Launching recovery for issue ##{issue_number} from '#{resume_from}' (ADW ID: #{adw_id})")
+
+        result = Adw::Workflows::RecoverPipeline.result(
+          issue_number: issue_number,
+          adw_id: adw_id,
+          logger: recovery_logger,
+          resume_from: resume_from
+        )
+
+        unless result.success?
+          recovery_logger.error("Recovery failed for issue ##{issue_number}: #{result.error}")
+          return false
+        end
+
+        recovery_logger.info("Recovery completed for issue ##{issue_number}")
+        true
+      rescue => e
+        logger.error("Exception during recovery of issue ##{issue_number}: #{e}")
+        false
+      end
+    end
+  end
+end
+
+if __FILE__ == $0
+  begin
+    github_repo_url = Adw::GitHub.repo_url
+    repo_path = Adw::GitHub.extract_repo_path(github_repo_url)
+  rescue => e
+    warn "ERROR: #{e}"
+    exit 1
+  end
+
+  recovery = Adw::Pipelines::RecoverOrphans.new(repo_path)
+
+  if ARGV.length > 0
+    recovery.run(specific_issue: ARGV[0])
+  else
+    recovery.run
+  end
+end
