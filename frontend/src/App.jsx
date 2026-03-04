@@ -16,8 +16,8 @@ function App() {
     setTasks(data)
   }
 
-  const handleCreateTask = async (title) => {
-    const newTask = await createTask(title)
+  const handleCreateTask = async ({ title, deadline }) => {
+    const newTask = await createTask({ title, deadline })
     setTasks([...tasks, newTask])
   }
 

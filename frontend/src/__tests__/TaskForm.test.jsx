@@ -7,7 +7,27 @@ test('renders input and button', () => {
   expect(screen.getByRole('button', { name: /añadir/i })).toBeInTheDocument()
 })
 
-test('calls onTaskCreated when form is submitted', async () => {
+test('renders date input', () => {
+  render(<TaskForm onTaskCreated={() => {}} />)
+  expect(document.querySelector('input[type="date"]')).toBeInTheDocument()
+})
+
+test('calls onTaskCreated with { title, deadline } when form is submitted', async () => {
+  const mockCreate = vi.fn().mockResolvedValue()
+  render(<TaskForm onTaskCreated={mockCreate} />)
+
+  const input = screen.getByPlaceholderText(/nueva tarea/i)
+  const dateInput = document.querySelector('input[type="date"]')
+  fireEvent.change(input, { target: { value: 'Test task' } })
+  fireEvent.change(dateInput, { target: { value: '2026-12-31' } })
+  fireEvent.submit(screen.getByRole('button'))
+
+  await waitFor(() => {
+    expect(mockCreate).toHaveBeenCalledWith({ title: 'Test task', deadline: '2026-12-31' })
+  })
+})
+
+test('calls onTaskCreated with empty deadline when no date selected', async () => {
   const mockCreate = vi.fn().mockResolvedValue()
   render(<TaskForm onTaskCreated={mockCreate} />)
 
@@ -16,19 +36,22 @@ test('calls onTaskCreated when form is submitted', async () => {
   fireEvent.submit(screen.getByRole('button'))
 
   await waitFor(() => {
-    expect(mockCreate).toHaveBeenCalledWith('Test task')
+    expect(mockCreate).toHaveBeenCalledWith({ title: 'Test task', deadline: '' })
   })
 })
 
-test('clears input after submission', async () => {
+test('clears inputs after submission', async () => {
   const mockCreate = vi.fn().mockResolvedValue()
   render(<TaskForm onTaskCreated={mockCreate} />)
 
   const input = screen.getByPlaceholderText(/nueva tarea/i)
+  const dateInput = document.querySelector('input[type="date"]')
   fireEvent.change(input, { target: { value: 'Test task' } })
+  fireEvent.change(dateInput, { target: { value: '2026-12-31' } })
   fireEvent.submit(screen.getByRole('button'))
 
   await waitFor(() => {
     expect(input.value).toBe('')
+    expect(dateInput.value).toBe('')
   })
 })

@@ -148,3 +148,28 @@ p {
   text-decoration: line-through;
   color: #999;
 }
+
+/* Task Deadline */
+.task-input-date {
+  padding: 0.5rem;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 1rem;
+}
+
+.task-input-date:focus {
+  outline: none;
+  border-color: #3498db;
+}
+
+.task-deadline {
+  display: block;
+  font-size: 0.75rem;
+  color: #888;
+  margin-top: 0.2rem;
+}
+
+.task-deadline.overdue {
+  color: #e74c3c;
+  font-weight: bold;
+}

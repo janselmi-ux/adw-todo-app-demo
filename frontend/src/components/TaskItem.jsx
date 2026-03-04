@@ -16,6 +16,9 @@ function TaskItem({ task, onToggle, onDelete }) {
     transition
   }
 
+  const todayStr = new Date().toISOString().split('T')[0]
+  const isOverdue = task.deadline && !task.completed && task.deadline < todayStr
+
   return (
     <div
       ref={setNodeRef}
@@ -33,6 +36,11 @@ function TaskItem({ task, onToggle, onDelete }) {
       <span className={task.completed ? 'task-title completed' : 'task-title'}>
         {task.title}
       </span>
+      {task.deadline && (
+        <span className={`task-deadline${isOverdue ? ' overdue' : ''}`}>
+          {task.deadline}
+        </span>
+      )}
       <button
         onClick={() => onDelete(task.id)}
         className="btn btn-delete"
