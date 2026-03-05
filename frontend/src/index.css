@@ -173,3 +173,67 @@ p {
   color: #e74c3c;
   font-weight: bold;
 }
+
+/* Task Edit Mode */
+.task-item.editing {
+  background-color: #fff8e1;
+  border-color: #f0c040;
+}
+
+.task-edit-input {
+  flex: 1;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 1rem;
+}
+
+.task-edit-input:focus {
+  outline: none;
+  border-color: #3498db;
+}
+
+.task-edit-date {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 0.875rem;
+}
+
+.task-edit-date:focus {
+  outline: none;
+  border-color: #3498db;
+}
+
+.btn-edit {
+  background-color: #3498db;
+  color: white;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+}
+
+.btn-edit:hover {
+  background-color: #2980b9;
+}
+
+.btn-save {
+  background-color: #27ae60;
+  color: white;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+}
+
+.btn-save:hover {
+  background-color: #219a52;
+}
+
+.btn-cancel {
+  background-color: #95a5a6;
+  color: white;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+}
+
+.btn-cancel:hover {
+  background-color: #7f8c8d;
+}

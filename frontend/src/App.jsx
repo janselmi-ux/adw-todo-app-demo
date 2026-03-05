@@ -38,6 +38,15 @@ function App() {
     await reorderTasks(taskIds)
   }
 
+  const handleEditTask = async (id, updates) => {
+    try {
+      const updatedTask = await updateTask(id, updates)
+      setTasks(tasks.map(t => t.id === id ? updatedTask : t))
+    } catch (err) {
+      console.error('Error al actualizar la tarea:', err)
+    }
+  }
+
   return (
     <div className="app">
       <h1>Todo List</h1>
@@ -47,6 +56,7 @@ function App() {
         onToggle={handleToggleTask}
         onDelete={handleDeleteTask}
         onReorder={handleReorderTasks}
+        onEdit={handleEditTask}
       />
     </div>
   )

@@ -50,3 +50,24 @@ test('toggle calls updateTask with completed: false when task is completed', asy
     expect(updateTask).toHaveBeenCalledWith(1, { completed: false })
   })
 })
+
+test('editing a task calls updateTask with the new data', async () => {
+  fetchTasks.mockResolvedValue([{ id: 1, title: 'Test task', completed: false, deadline: '2026-06-15' }])
+  updateTask.mockResolvedValue({ id: 1, title: 'Updated task', completed: false, deadline: '2026-07-01' })
+
+  render(<App />)
+  const editButton = await screen.findByRole('button', { name: 'Editar' })
+  fireEvent.click(editButton)
+
+  const textInput = screen.getByDisplayValue('Test task')
+  fireEvent.change(textInput, { target: { value: 'Updated task' } })
+
+  const dateInput = screen.getByDisplayValue('2026-06-15')
+  fireEvent.change(dateInput, { target: { value: '2026-07-01' } })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+
+  await waitFor(() => {
+    expect(updateTask).toHaveBeenCalledWith(1, { title: 'Updated task', deadline: '2026-07-01' })
+  })
+})
