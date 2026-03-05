@@ -22,3 +22,9 @@ Este documento te ayuda a determinar que documentacion deberias leer en funcion 
     - Cuando trabajes con cualquier cosa bajo frontend/
     - Cuando necesites saber como arrancar o testear la aplicacion React
     - Cuando trabajes con componentes, servicios o estilos del frontend
+
+- app_docs/feature-4-fondo-rojo-chillon.md
+  - Condiciones:
+    - Cuando se trabaje con los estilos globales de la aplicacion (index.css)
+    - Cuando se implemente cualquier cambio visual de fondo o tematizacion de la UI
+    - Cuando se resuelvan problemas relacionados con el color de fondo del body
